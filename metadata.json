@@ -1,0 +1,6 @@
+{
+  "name": "Cifras do Louvor",
+  "description": "Cifras para ministérios de louvor com transposição instantânea, modo palco, importação de PDF e funcionamento 100% offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
