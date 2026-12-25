@@ -25,12 +25,17 @@ export default defineConfig(() => {
           short_name: 'Cifras',
           description:
             'Cifras para ministérios de louvor com transposição instantânea, modo palco, importação de PDF e funcionamento 100% offline.',
+          lang: 'pt-BR',
+          dir: 'ltr',
           theme_color: '#09090b',
           background_color: '#09090b',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
+          categories: ['music', 'utilities'],
           icons: [
             {
               src: '/pwa-192x192.png',
