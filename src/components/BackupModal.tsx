@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Download, Upload, X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Download, Upload, X, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react';
 import { Song } from '../types';
 import { createBackupJson, parseAndValidateBackup } from '../utils/db';
 
@@ -8,7 +8,7 @@ interface BackupModalProps {
   onClose: () => void;
   onRestoreMerge: (imported: Song[]) => Promise<void>;
   onRestoreReplace: (imported: Song[]) => Promise<void>;
-  onIncludeSuggestedCatalog: () => Promise<number>;
+  onClearAllSongs: () => Promise<void>;
 }
 
 export const BackupModal: React.FC<BackupModalProps> = ({
@@ -16,10 +16,11 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   onClose,
   onRestoreMerge,
   onRestoreReplace,
-  onIncludeSuggestedCatalog,
+  onClearAllSongs,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingSongs, setPendingSongs] = useState<Song[] | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -48,6 +49,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       const text = await file.text();
       const validated = parseAndValidateBackup(text);
       setPendingSongs(validated);
+      setConfirmClear(false);
       setError(null);
       setSuccessMsg(null);
     } catch (err) {
@@ -84,18 +86,15 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
   };
 
-  const handleIncludeCatalog = async () => {
+  const handleClearAll = async () => {
     setIsBusy(true);
     setError(null);
     try {
-      const addedCount = await onIncludeSuggestedCatalog();
-      setSuccessMsg(
-        addedCount > 0
-          ? `${addedCount} ${addedCount === 1 ? 'música adicionada' : 'músicas adicionadas'} ao repertório.`
-          : 'Todas as músicas do repertório base já estão cadastradas.'
-      );
+      await onClearAllSongs();
+      setConfirmClear(false);
+      setSuccessMsg('Todas as músicas foram removidas. O repertório está limpo.');
     } catch {
-      setError('Não foi possível incluir o repertório sugerido.');
+      setError('Não foi possível limpar o repertório.');
     } finally {
       setIsBusy(false);
     }
@@ -132,7 +131,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           <button
             type="button"
             onClick={handleExport}
-            className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors cursor-pointer"
+            disabled={songs.length === 0}
+            className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors disabled:opacity-40 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Exportar backup ({songs.length})</span>
@@ -154,15 +154,48 @@ export const BackupModal: React.FC<BackupModalProps> = ({
             <span>Restaurar arquivo .json</span>
           </button>
 
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleIncludeCatalog}
-            className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-900 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <span>Incluir músicas do repertório sugerido (sem sobrescrever)</span>
-          </button>
+          {songs.length > 0 && !confirmClear && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setConfirmClear(true);
+                setPendingSongs(null);
+              }}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-2 text-xs font-medium text-red-300 hover:bg-red-500/15 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Limpar todas as músicas</span>
+            </button>
+          )}
         </div>
+
+        {confirmClear && (
+          <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4">
+            <p className="text-xs sm:text-sm text-red-200">
+              Deseja apagar todas as {songs.length} músicas cadastradas? Essa ação não pode ser
+              desfeita.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => setConfirmClear(false)}
+                className="min-h-[40px] rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleClearAll}
+                className="min-h-[40px] rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 cursor-pointer"
+              >
+                Confirmar limpeza
+              </button>
+            </div>
+          </div>
+        )}
 
         {pendingSongs && (
           <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">

@@ -1,18 +1,18 @@
 import { BackupPayload, Song, UserPreferences } from '../types';
 import { normalizeKey } from './chords';
-import { createInitialSeedSongs, CURRENT_SEED_VERSION } from './seedSongs';
 
 const DB_NAME = 'cifras-do-louvor-db';
 const DB_VERSION = 1;
 const SONGS_STORE = 'songs';
 const PREFS_STORE = 'preferences';
 const PREFS_KEY = 'user-prefs';
+const CLEAN_SEED_VERSION = 3;
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   fontSize: 16,
   scrollSpeed: 'medium',
-  seeded: false,
-  seedVersion: 0,
+  seeded: true,
+  seedVersion: CLEAN_SEED_VERSION,
 };
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -88,28 +88,18 @@ export async function initializeDatabase(): Promise<{
   const prefs = await getPreferences();
   let songs = await getAllSongs();
 
-  if (!prefs.seeded && songs.length === 0) {
-    const seed = createInitialSeedSongs();
-    await putSongsBulk(seed);
-    await savePreferences({ seeded: true, seedVersion: CURRENT_SEED_VERSION });
-    songs = seed;
-  } else if ((prefs.seedVersion ?? 1) < CURRENT_SEED_VERSION) {
-    const seed = createInitialSeedSongs();
-    const existingIds = new Set(songs.map((s) => s.id));
-    const existingTitles = new Set(songs.map((s) => normalizeTitleForMatch(s.title)));
-    const additions = seed.filter(
-      (s) => !existingIds.has(s.id) && !existingTitles.has(normalizeTitleForMatch(s.title))
-    );
-    if (additions.length > 0) {
-      await putSongsBulk(additions);
-      songs = [...songs, ...additions];
+  if ((prefs.seedVersion ?? 0) < CLEAN_SEED_VERSION) {
+    const cleaned = songs.filter((s) => !s.id.startsWith('seed-'));
+    if (cleaned.length !== songs.length) {
+      await replaceAllSongs(cleaned);
+      songs = cleaned;
     }
-    await savePreferences({ seeded: true, seedVersion: CURRENT_SEED_VERSION });
+    await savePreferences({ seeded: true, seedVersion: CLEAN_SEED_VERSION });
   }
 
   return {
     songs,
-    preferences: { ...prefs, seeded: true, seedVersion: CURRENT_SEED_VERSION },
+    preferences: { ...prefs, seeded: true, seedVersion: CLEAN_SEED_VERSION },
   };
 }
 
@@ -222,6 +212,10 @@ export function parseAndValidateBackup(rawJson: string): Song[] {
         typeof obj.originalKey === 'string' && obj.originalKey.trim()
           ? normalizeKey(obj.originalKey)
           : 'C',
+      capo:
+        typeof obj.capo === 'number' && Number.isInteger(obj.capo) && obj.capo >= 0 && obj.capo <= 11
+          ? obj.capo
+          : 0,
       content,
       isFavorite: Boolean(obj.isFavorite),
       referenceUrl:

@@ -342,11 +342,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <Music2 className="w-6 h-6" />
             </div>
             <h2 className="mt-4 text-base font-semibold text-zinc-200">
-              Nenhuma música encontrada
+              {songs.length === 0 ? 'Seu repertório está vazio' : 'Nenhuma música encontrada'}
             </h2>
             <p className="mt-1.5 max-w-sm text-sm text-zinc-400">
               {songs.length === 0
-                ? 'Adicione uma nova cifra, cole o texto ou importe um arquivo PDF do seu computador ou celular.'
+                ? 'Cadastre sua primeira cifra manualmente, cole do texto ou importe arquivos PDF.'
                 : 'Tente limpar a pesquisa ou trocar o filtro selecionado.'}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -361,6 +361,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
                 >
                   Limpar filtros
+                </button>
+              )}
+              {songs.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => pdfInputRef.current?.click()}
+                  disabled={pdfBusy}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                >
+                  Importar PDF
                 </button>
               )}
               <button
@@ -421,10 +431,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                         <div className="flex items-center gap-1 shrink-0">
                           <span
-                            className="font-mono text-xs sm:text-sm font-semibold text-amber-400 tabular-nums px-2 min-w-[2.5rem] text-right"
-                            title={`Tom original: ${song.originalKey}`}
+                            className="font-mono text-xs sm:text-sm font-semibold text-amber-400 tabular-nums px-2 text-right whitespace-nowrap"
+                            title={
+                              song.capo && song.capo > 0
+                                ? `Tom: ${song.originalKey} · Capo ${song.capo}ª casa`
+                                : `Tom original: ${song.originalKey}`
+                            }
                           >
                             {song.originalKey}
+                            {song.capo && song.capo > 0 ? (
+                              <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                                · C{song.capo}
+                              </span>
+                            ) : null}
                           </span>
 
                           <button

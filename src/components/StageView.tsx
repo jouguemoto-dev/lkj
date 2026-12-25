@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
   ClipboardPaste,
   ExternalLink,
@@ -27,6 +28,7 @@ interface StageViewProps {
   onChangeFontSize: (next: number) => void;
   onChangeScrollSpeed: (next: ScrollSpeed) => void;
   onToggleFavorite: () => Promise<void>;
+  onSaveKeyAndCapo: (nextOriginalKey: string, nextContent: string, nextCapo: number) => Promise<void>;
   onBack: () => void;
   onEdit: (triggerPaste?: boolean) => void;
 }
@@ -43,6 +45,9 @@ const SPEED_LABELS: Record<ScrollSpeed, string> = {
   fast: 'Rápida',
 };
 
+// Keys with comfortable open guitar chord shapes
+const EASY_OPEN_GUITAR_KEYS = new Set(['C', 'D', 'E', 'G', 'A', 'Am', 'Dm', 'Em']);
+
 export const StageView: React.FC<StageViewProps> = ({
   song,
   fontSize,
@@ -50,34 +55,51 @@ export const StageView: React.FC<StageViewProps> = ({
   onChangeFontSize,
   onChangeScrollSpeed,
   onToggleFavorite,
+  onSaveKeyAndCapo,
   onBack,
   onEdit,
 }) => {
   const isOnline = useOnlineStatus();
+  const savedCapo = song.capo ?? 0;
+
   const [semitones, setSemitones] = useState(0);
+  const [capo, setCapo] = useState(savedCapo);
   const [showControls, setShowControls] = useState(false);
+  const [showCapoPicker, setShowCapoPicker] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isSavingTuning, setIsSavingTuning] = useState(false);
 
   const accumRef = useRef(0);
   const lastFrameRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
-  // Reset transposition & scroll when switching songs
+  // Reset transposition & capo to song defaults when switching songs
   useEffect(() => {
     setSemitones(0);
+    setCapo(song.capo ?? 0);
+    setShowCapoPicker(false);
     setIsAutoScrolling(false);
     window.scrollTo({ top: 0 });
-  }, [song.id]);
+  }, [song.id, song.capo]);
 
-  const currentKey = useMemo(
+  // Sounding key (what the congregation sings)
+  const soundingKey = useMemo(
     () => transposeKeyName(song.originalKey, semitones),
     [song.originalKey, semitones]
   );
 
+  // Effective chord shape transposition = sounding transposition minus capo fret
+  const effectiveSemitones = semitones - capo;
+
+  const shapesKey = useMemo(
+    () => transposeKeyName(song.originalKey, effectiveSemitones),
+    [song.originalKey, effectiveSemitones]
+  );
+
   const transposedContent = useMemo(
-    () => transposeChordSheet(song.content, semitones, song.originalKey),
-    [song.content, semitones, song.originalKey]
+    () => transposeChordSheet(song.content, effectiveSemitones, song.originalKey),
+    [song.content, effectiveSemitones, song.originalKey]
   );
 
   const showProgressionBanner = useMemo(
@@ -86,6 +108,7 @@ export const StageView: React.FC<StageViewProps> = ({
   );
 
   const externalLookupUrl = song.referenceUrl || buildCifraClubSearchUrl(song.title, song.artist);
+  const isModifiedFromSaved = semitones !== 0 || capo !== savedCapo;
 
   // Smooth requestAnimationFrame auto-scroll accumulator
   useEffect(() => {
@@ -160,6 +183,32 @@ export const StageView: React.FC<StageViewProps> = ({
     });
   }, []);
 
+  const adjustCapo = useCallback((delta: number) => {
+    setCapo((prev) => {
+      const next = prev + delta;
+      if (next > 11) return 0;
+      if (next < 0) return 11;
+      return next;
+    });
+  }, []);
+
+  const resetAll = useCallback(() => {
+    setSemitones(0);
+    setCapo(savedCapo);
+    setShowCapoPicker(false);
+  }, [savedCapo]);
+
+  const handleSavePreferredTuning = async () => {
+    setIsSavingTuning(true);
+    try {
+      const bakedContent = transposeChordSheet(song.content, semitones, song.originalKey);
+      await onSaveKeyAndCapo(soundingKey, bakedContent, capo);
+      setSemitones(0);
+    } finally {
+      setIsSavingTuning(false);
+    }
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -185,22 +234,25 @@ export const StageView: React.FC<StageViewProps> = ({
         adjustTranspose(-1);
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
-        setSemitones(0);
+        resetAll();
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         setShowControls((prev) => !prev);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        onBack();
+        if (showCapoPicker) {
+          setShowCapoPicker(false);
+        } else {
+          onBack();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [adjustTranspose, onBack]);
+  }, [adjustTranspose, onBack, resetAll, showCapoPicker]);
 
-  const semitoneLabel =
-    semitones > 0 ? `+${semitones}` : `${semitones}`;
+  const semitoneLabel = semitones > 0 ? `+${semitones}` : `${semitones}`;
 
   return (
     <div className="min-h-dvh bg-black text-zinc-100 flex flex-col">
@@ -222,14 +274,22 @@ export const StageView: React.FC<StageViewProps> = ({
                 {song.title}
               </h1>
               {song.artist && (
-                <span className="hidden sm:inline text-xs text-zinc-500 truncate">
+                <span className="hidden md:inline text-xs text-zinc-500 truncate">
                   {song.artist}
                 </span>
               )}
-              {semitones !== 0 && (
+              {(semitones !== 0 || capo > 0) && (
                 <span className="text-[11px] font-mono text-amber-400/90 tabular-nums whitespace-nowrap shrink-0">
-                  {semitoneLabel} {Math.abs(semitones) === 1 ? 'semitom' : 'semitons'} · Orig.{' '}
-                  {song.originalKey}
+                  {capo > 0 ? (
+                    <>
+                      Capo {capo}ª · Formas {shapesKey} (soa {soundingKey})
+                    </>
+                  ) : (
+                    <>
+                      {semitoneLabel} {Math.abs(semitones) === 1 ? 'semitom' : 'semitons'} · Orig.{' '}
+                      {song.originalKey}
+                    </>
+                  )}
                 </span>
               )}
             </div>
@@ -275,7 +335,7 @@ export const StageView: React.FC<StageViewProps> = ({
       </header>
 
       {/* Main Chord Canvas */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-32">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-36">
         {showProgressionBanner && (
           <div className="mb-5 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
@@ -335,11 +395,12 @@ export const StageView: React.FC<StageViewProps> = ({
             onClick={() => setShowControls(true)}
             aria-label="Mostrar controles de palco (C)"
             title="Controles (C)"
-            className="min-h-[46px] min-w-[46px] px-3 rounded-full border border-zinc-700/60 bg-zinc-900/65 hover:bg-zinc-800/85 backdrop-blur-md text-zinc-200 shadow-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[46px] min-w-[46px] px-3 rounded-full border border-zinc-700/60 bg-zinc-900/65 hover:bg-zinc-800/85 backdrop-blur-md text-zinc-200 shadow-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <SlidersHorizontal className="w-4 h-4 text-amber-400" />
             <span className="font-mono text-xs font-semibold text-amber-300 tabular-nums">
-              {currentKey}
+              {shapesKey}
+              {capo > 0 ? ` · C${capo}` : ''}
             </span>
           </button>
         </div>
@@ -347,134 +408,236 @@ export const StageView: React.FC<StageViewProps> = ({
 
       {/* Expandable Floating Bottom Control Bar */}
       {showControls && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-3xl rounded-2xl border border-zinc-800 bg-zinc-950/92 backdrop-blur-xl shadow-2xl px-2.5 sm:px-4 py-2">
-          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-            {/* Font size A- / A+ */}
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => onChangeFontSize(Math.max(12, fontSize - 1))}
-                disabled={fontSize <= 12}
-                aria-label="Diminuir fonte"
-                className="min-h-[40px] min-w-[40px] px-2 rounded-lg border border-zinc-800 bg-zinc-900/80 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
-              >
-                A-
-              </button>
-              <span className="text-[11px] font-mono text-zinc-400 tabular-nums w-7 text-center">
-                {fontSize}
-              </span>
-              <button
-                type="button"
-                onClick={() => onChangeFontSize(Math.min(30, fontSize + 1))}
-                disabled={fontSize >= 30}
-                aria-label="Aumentar fonte"
-                className="min-h-[40px] min-w-[40px] px-2 rounded-lg border border-zinc-800 bg-zinc-900/80 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
-              >
-                A+
-              </button>
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-4xl">
+          {/* Capo Fret Picker Popover */}
+          {showCapoPicker && (
+            <div className="mb-2 rounded-2xl border border-zinc-800 bg-zinc-950/95 backdrop-blur-xl shadow-2xl p-3">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <span className="text-xs font-semibold text-zinc-100">
+                    Capotraste (tom que soa: <span className="font-mono text-amber-400">{soundingKey}</span>)
+                  </span>
+                  <p className="text-[11px] text-zinc-400">
+                    Casas em destaque geram formas abertas fáceis no violão.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCapoPicker(false)}
+                  className="text-xs text-zinc-400 hover:text-zinc-100 px-2 py-1 cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                {Array.from({ length: 12 }, (_, fret) => {
+                  const previewShape = transposeKeyName(song.originalKey, semitones - fret);
+                  const isEasy = fret > 0 && EASY_OPEN_GUITAR_KEYS.has(previewShape);
+                  const isSelected = capo === fret;
+                  return (
+                    <button
+                      key={fret}
+                      type="button"
+                      onClick={() => {
+                        setCapo(fret);
+                        setShowCapoPicker(false);
+                      }}
+                      className={`min-h-[40px] px-2 py-1.5 rounded-xl border text-xs font-mono transition-colors flex items-center justify-between gap-1 cursor-pointer tabular-nums ${
+                        isSelected
+                          ? 'border-amber-500 bg-amber-500/20 text-amber-300 font-semibold'
+                          : isEasy
+                          ? 'border-amber-500/35 bg-zinc-900/90 text-zinc-100 hover:border-amber-400'
+                          : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <span>{fret === 0 ? 'Sem' : `${fret}ª`}</span>
+                      <span className={isEasy || isSelected ? 'text-amber-400 font-semibold' : ''}>
+                        {previewShape}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          )}
 
-            {/* Transpose - / Key / + / Reset */}
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => adjustTranspose(-1)}
-                aria-label="Descer meio tom"
-                className="min-h-[40px] min-w-[40px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
-              >
-                -
-              </button>
-              <button
-                type="button"
-                onClick={() => setSemitones(0)}
-                title="Voltar ao tom original"
-                className="min-h-[40px] min-w-[46px] px-2 rounded-lg border border-amber-500/35 bg-amber-500/10 font-mono text-sm font-bold text-amber-400 hover:bg-amber-500/20 tabular-nums cursor-pointer"
-              >
-                {currentKey}
-              </button>
-              <button
-                type="button"
-                onClick={() => adjustTranspose(1)}
-                aria-label="Subir meio tom"
-                className="min-h-[40px] min-w-[40px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
-              >
-                +
-              </button>
-              {semitones !== 0 && (
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/92 backdrop-blur-xl shadow-2xl px-2.5 sm:px-3.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Font size A- / A+ */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeFontSize(Math.max(12, fontSize - 1))}
+                  disabled={fontSize <= 12}
+                  aria-label="Diminuir fonte"
+                  className="min-h-[40px] min-w-[38px] px-2 rounded-lg border border-zinc-800 bg-zinc-900/80 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                >
+                  A-
+                </button>
+                <span className="text-[11px] font-mono text-zinc-400 tabular-nums w-6 text-center">
+                  {fontSize}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeFontSize(Math.min(30, fontSize + 1))}
+                  disabled={fontSize >= 30}
+                  aria-label="Aumentar fonte"
+                  className="min-h-[40px] min-w-[38px] px-2 rounded-lg border border-zinc-800 bg-zinc-900/80 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                >
+                  A+
+                </button>
+              </div>
+
+              {/* Transpose Sounding Key: - / Tom / + */}
+              <div className="flex items-center gap-1" title="Mudar tom da música">
+                <button
+                  type="button"
+                  onClick={() => adjustTranspose(-1)}
+                  aria-label="Descer meio tom"
+                  className="min-h-[40px] min-w-[38px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  -
+                </button>
                 <button
                   type="button"
                   onClick={() => setSemitones(0)}
-                  aria-label="Restaurar tom original"
-                  title="Voltar ao tom original (R)"
-                  className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 cursor-pointer"
+                  title="Tom que soa (clique para voltar ao tom salvo)"
+                  className="min-h-[40px] px-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 font-mono text-xs font-bold text-amber-400 hover:bg-amber-500/20 tabular-nums cursor-pointer whitespace-nowrap"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  Tom {soundingKey}
                 </button>
-              )}
-            </div>
-
-            {/* Auto-scroll Play/Pause + Speed */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsAutoScrolling((prev) => !prev)}
-                aria-label={isAutoScrolling ? 'Pausar rolagem' : 'Iniciar rolagem automática'}
-                className={`min-h-[40px] min-w-[40px] px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  isAutoScrolling
-                    ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
-                    : 'border border-zinc-800 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800'
-                }`}
-              >
-                {isAutoScrolling ? (
-                  <Pause className="w-3.5 h-3.5 fill-current" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                )}
-              </button>
-
-              <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5">
-                {(['slow', 'medium', 'fast'] as ScrollSpeed[]).map((spd) => (
-                  <button
-                    key={spd}
-                    type="button"
-                    onClick={() => onChangeScrollSpeed(spd)}
-                    className={`min-h-[34px] px-2 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      scrollSpeed === spd
-                        ? 'bg-zinc-800 text-amber-300'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {SPEED_LABELS[spd]}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => adjustTranspose(1)}
+                  aria-label="Subir meio tom"
+                  className="min-h-[40px] min-w-[38px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  +
+                </button>
               </div>
-            </div>
 
-            {/* Fullscreen & Hide Bar */}
-            <div className="flex items-center gap-1 ml-auto sm:ml-0">
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4" />
-                ) : (
-                  <Maximize2 className="w-4 h-4" />
+              {/* Capo Selector: - / Capo Xª / + */}
+              <div className="flex items-center gap-1" title="Definir capotraste">
+                <button
+                  type="button"
+                  onClick={() => adjustCapo(-1)}
+                  aria-label="Diminuir casa do capotraste"
+                  className="min-h-[40px] min-w-[36px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCapoPicker((prev) => !prev)}
+                  className={`min-h-[40px] px-2.5 rounded-lg border font-mono text-xs font-semibold tabular-nums cursor-pointer whitespace-nowrap transition-colors ${
+                    capo > 0 || showCapoPicker
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                      : 'border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  {capo > 0 ? `Capo ${capo}ª (${shapesKey})` : 'Sem capo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => adjustCapo(1)}
+                  aria-label="Subir casa do capotraste"
+                  className="min-h-[40px] min-w-[36px] rounded-lg border border-zinc-800 bg-zinc-900/80 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+
+              {/* Auto-scroll Play/Pause + Speed */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAutoScrolling((prev) => !prev)}
+                  aria-label={isAutoScrolling ? 'Pausar rolagem' : 'Iniciar rolagem automática'}
+                  className={`min-h-[40px] min-w-[40px] px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    isAutoScrolling
+                      ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                      : 'border border-zinc-800 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800'
+                  }`}
+                >
+                  {isAutoScrolling ? (
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  )}
+                </button>
+
+                <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5">
+                  {(['slow', 'medium', 'fast'] as ScrollSpeed[]).map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => onChangeScrollSpeed(spd)}
+                      className={`min-h-[34px] px-2 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        scrollSpeed === spd
+                          ? 'bg-zinc-800 text-amber-300'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {SPEED_LABELS[spd]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Save / Reset / Fullscreen / Hide Bar */}
+              <div className="flex items-center gap-1 ml-auto">
+                {isModifiedFromSaved && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isSavingTuning}
+                      onClick={handleSavePreferredTuning}
+                      title="Salvar este tom e capotraste na música"
+                      className="min-h-[40px] px-2.5 flex items-center gap-1 rounded-lg bg-amber-500 text-zinc-950 hover:bg-amber-400 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Salvar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={resetAll}
+                      aria-label="Restaurar tom e capo salvos"
+                      title="Voltar ao tom e capo salvos (R)"
+                      className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </>
                 )}
-              </button>
 
-              <button
-                type="button"
-                onClick={() => setShowControls(false)}
-                aria-label="Ocultar barra de controles"
-                title="Ocultar barra (C)"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                  title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCapoPicker(false);
+                    setShowControls(false);
+                  }}
+                  aria-label="Ocultar barra de controles"
+                  title="Ocultar barra (C)"
+                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

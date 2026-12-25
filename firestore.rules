@@ -1,0 +1,98 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSong(data, songId) {
+      return data.keys().hasAll([
+        'id',
+        'title',
+        'artist',
+        'group',
+        'originalKey',
+        'capo',
+        'content',
+        'isFavorite',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'title',
+        'artist',
+        'group',
+        'originalKey',
+        'capo',
+        'content',
+        'isFavorite',
+        'referenceUrl',
+        'isProgressionOnly',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.id == songId
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+      && data.artist is string && data.artist.size() <= 120
+      && data.group is string && data.group.size() >= 1 && data.group.size() <= 60
+      && data.originalKey is string && data.originalKey.size() >= 1 && data.originalKey.size() <= 6 && data.originalKey.matches('^[A-G][#b]?m?$')
+      && data.capo is int && data.capo >= 0 && data.capo <= 11
+      && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+      && data.isFavorite is bool
+      && (!('referenceUrl' in data) || (data.referenceUrl is string && data.referenceUrl.size() <= 500 && data.referenceUrl.matches('^https?://.+')))
+      && (!('isProgressionOnly' in data) || data.isProgressionOnly is bool)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Read-only startup connection probe
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Open worship repertoire collection (login-free as explicitly requested)
+    match /songs/{songId} {
+      allow list: if true;
+      allow get: if isValidId(songId);
+      allow create: if isValidId(songId)
+        && isValidSong(incoming(), songId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(songId)
+        && isValidSong(incoming(), songId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'artist',
+          'group',
+          'originalKey',
+          'capo',
+          'content',
+          'isFavorite',
+          'referenceUrl',
+          'isProgressionOnly',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(songId);
+    }
+  }
+}

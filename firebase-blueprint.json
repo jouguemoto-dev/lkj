@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "Song": {
+      "title": "Song",
+      "description": "Cifra musical com letra, acordes, tom original, capotraste e grupo do ministério de louvor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador único da música.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Nome da música.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "artist": {
+          "type": "string",
+          "description": "Artista ou ministério.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "group": {
+          "type": "string",
+          "description": "Grupo ou categoria no ministério.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "originalKey": {
+          "type": "string",
+          "description": "Tom original da música.",
+          "minLength": 1,
+          "maxLength": 6,
+          "pattern": "^[A-G][#b]?m?$"
+        },
+        "capo": {
+          "type": "number",
+          "description": "Casa do capotraste (0 a 11)."
+        },
+        "content": {
+          "type": "string",
+          "description": "Letra e cifras em texto monoespaçado.",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Indica se a música está marcada como favorita."
+        },
+        "referenceUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Link externo de referência opcional.",
+          "maxLength": 500,
+          "pattern": "^https?://.+"
+        },
+        "isProgressionOnly": {
+          "type": "boolean",
+          "description": "Indica se contém apenas progressão harmônica sem letra completa."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data de criação no servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data da última atualização no servidor."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "artist",
+        "group",
+        "originalKey",
+        "capo",
+        "content",
+        "isFavorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/songs/{songId}": {
+      "schema": {
+        "$ref": "#/entities/Song"
+      },
+      "description": "Coleção aberta de cifras compartilhadas do ministério de louvor (sem login obrigatório)."
+    }
+  }
+}

@@ -6,6 +6,7 @@ export interface Song {
   artist: string;
   group: string;
   originalKey: string;
+  capo?: number;
   content: string;
   isFavorite: boolean;
   referenceUrl?: string;

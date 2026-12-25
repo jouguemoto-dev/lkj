@@ -18,6 +18,8 @@ import {
   detectOriginalKey,
   normalizeKey,
   normalizePastedChordText,
+  transposeChordSheet,
+  transposeKeyName,
 } from '../utils/chords';
 import {
   buildCifraClubSearchUrl,
@@ -34,6 +36,7 @@ export interface SaveSongInput {
   artist: string;
   group: string;
   originalKey: string;
+  capo?: number;
   content: string;
   isFavorite: boolean;
   referenceUrl?: string;
@@ -73,6 +76,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const [title, setTitle] = useState(initialSong?.title || '');
   const [artist, setArtist] = useState(initialSong?.artist || '');
   const [originalKey, setOriginalKey] = useState(initialSong?.originalKey || 'C');
+  const [capo, setCapo] = useState(initialSong?.capo ?? 0);
   const [keyManuallyEdited, setKeyManuallyEdited] = useState(Boolean(initialSong));
   const [group, setGroup] = useState(initialSong?.group || 'Geral');
   const [isFavorite, setIsFavorite] = useState(initialSong?.isFavorite || false);
@@ -223,6 +227,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
           artist: artist.trim(),
           group: group.trim() || 'Geral',
           originalKey: normalizeKey(originalKey),
+          capo,
           content: content.replace(/\r\n/g, '\n'),
           isFavorite,
           referenceUrl: trimmedUrl || undefined,
@@ -287,6 +292,16 @@ export const EditorView: React.FC<EditorViewProps> = ({
     const norm = normalizeKey(originalKey);
     return ALL_KEYS.includes(norm) ? ALL_KEYS : [norm, ...ALL_KEYS];
   }, [originalKey]);
+
+  const previewContent = useMemo(() => {
+    if (!capo || capo <= 0) return content;
+    return transposeChordSheet(content, -capo, originalKey);
+  }, [content, capo, originalKey]);
+
+  const previewKey = useMemo(() => {
+    const norm = normalizeKey(originalKey);
+    return capo > 0 ? transposeKeyName(norm, -capo) : norm;
+  }, [originalKey, capo]);
 
   return (
     <div className="min-h-dvh bg-[#09090b] text-zinc-100 flex flex-col">
@@ -433,10 +448,10 @@ export const EditorView: React.FC<EditorViewProps> = ({
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="song-key" className="block text-xs font-medium text-zinc-400">
-                  Tom original
+                  Tom real
                 </label>
                 {detectedKey && normalizeKey(detectedKey) !== normalizeKey(originalKey) && (
                   <button
@@ -468,7 +483,31 @@ export const EditorView: React.FC<EditorViewProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-5">
+            <div className="md:col-span-2">
+              <label htmlFor="song-capo" className="block text-xs font-medium text-zinc-400 mb-1.5">
+                Capotraste
+              </label>
+              <select
+                id="song-capo"
+                value={capo}
+                onChange={(e) => setCapo(Number(e.target.value))}
+                className="w-full min-h-[44px] rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-amber-500/70"
+              >
+                <option value={0} className="bg-zinc-950 text-zinc-100">
+                  Sem capo
+                </option>
+                {Array.from({ length: 11 }, (_, i) => i + 1).map((fret) => {
+                  const shape = transposeKeyName(normalizeKey(originalKey), -fret);
+                  return (
+                    <option key={fret} value={fret} className="bg-zinc-950 text-zinc-100">
+                      {fret}ª casa ({shape})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
               <label htmlFor="song-group" className="block text-xs font-medium text-zinc-400 mb-1.5">
                 Categoria / Grupo
               </label>
@@ -498,7 +537,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
               </div>
             </div>
 
-            <div className="md:col-span-5">
+            <div className="md:col-span-4">
               <label htmlFor="song-url" className="block text-xs font-medium text-zinc-400 mb-1.5">
                 Link de referência (opcional)
               </label>
@@ -512,7 +551,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
               />
             </div>
 
-            <div className="md:col-span-2 flex items-start md:pt-6">
+            <div className="md:col-span-3 flex items-start md:pt-6">
               <button
                 type="button"
                 onClick={() => setIsFavorite((prev) => !prev)}
@@ -576,12 +615,14 @@ export const EditorView: React.FC<EditorViewProps> = ({
                   Pré-visualização ao vivo
                 </span>
                 <span className="text-xs font-mono text-amber-400 tabular-nums">
-                  Tom: {normalizeKey(originalKey)}
+                  {capo > 0
+                    ? `Formas em ${previewKey} · Capo ${capo}ª (soa ${normalizeKey(originalKey)})`
+                    : `Tom: ${normalizeKey(originalKey)}`}
                 </span>
               </div>
               <div className="w-full h-[55dvh] min-h-[340px] rounded-xl border border-zinc-800 bg-black p-4 overflow-y-auto">
                 {content.trim() ? (
-                  <ChordSheetRenderer content={content} fontSize={15} />
+                  <ChordSheetRenderer content={previewContent} fontSize={15} />
                 ) : (
                   <p className="text-sm text-zinc-600 font-mono">
                     Os acordes aparecerão em âmbar aqui para você conferir o alinhamento sobre as
