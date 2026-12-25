@@ -1,94 +1,254 @@
-import React, { useState } from 'react';
-import { Download, Share, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, MoreVertical, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
-export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+interface PWAInstallButtonProps {
+  variant?: 'header' | 'mobile-banner';
+}
+
+const DISMISS_KEY = 'cifras-mobile-install-dismissed';
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'header' }) => {
+  const { isInstallable, isInstalled, isIOS, isAndroid, isInIframe, install } = usePWAInstall();
+  const [showGuide, setShowGuide] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(true);
+
+  useEffect(() => {
+    try {
+      setBannerDismissed(localStorage.getItem(DISMISS_KEY) === '1');
+    } catch {
+      setBannerDismissed(false);
+    }
+  }, []);
 
   if (isInstalled) {
     return null;
   }
 
-  if (isInstallable) {
-    return (
-      <button
-        type="button"
-        onClick={install}
-        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-      >
-        <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>Instalar app</span>
-      </button>
-    );
-  }
+  const handleAction = async () => {
+    if (isInstallable) {
+      const accepted = await install();
+      if (!accepted) {
+        setShowGuide(true);
+      }
+      return;
+    }
+    setShowGuide(true);
+  };
 
-  if (isIOS) {
+  const handleDismissBanner = () => {
+    setBannerDismissed(true);
+    try {
+      localStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const renderGuideModal = () =>
+    showGuide ? (
+      <div
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pwa-install-guide-title"
+      >
+        <div className="w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <div>
+                <h3
+                  id="pwa-install-guide-title"
+                  className="text-base font-semibold text-zinc-900 dark:text-zinc-100"
+                >
+                  Instalar no celular
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Use em tela cheia e 100% offline no culto
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGuide(false)}
+              className="min-h-[40px] min-w-[40px] -mr-2 -mt-2 flex items-center justify-center rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer"
+              aria-label="Fechar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {isInIframe && (
+            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+              Abra o link do aplicativo diretamente no navegador do seu celular (Chrome no Android ou
+              Safari no iPhone) para instalar na tela inicial.
+            </div>
+          )}
+
+          {isIOS ? (
+            <ol className="mt-4 space-y-3 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              <li className="flex items-start gap-2.5">
+                <span className="tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                  1.
+                </span>
+                <span>
+                  Toque no botão{' '}
+                  <span className="inline-flex items-center gap-1 font-medium text-zinc-900 dark:text-zinc-100">
+                    Compartilhar <Share className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  </span>{' '}
+                  na barra do Safari.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                  2.
+                </span>
+                <span>
+                  Role as opções e toque em{' '}
+                  <strong className="text-zinc-900 dark:text-zinc-100">
+                    Adicionar à Tela de Início
+                  </strong>
+                  .
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                  3.
+                </span>
+                <span>
+                  Toque em <strong className="text-zinc-900 dark:text-zinc-100">Adicionar</strong>{' '}
+                  para finalizar.
+                </span>
+              </li>
+            </ol>
+          ) : (
+            <div className="mt-4 space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
+                  Android (Chrome)
+                </p>
+                <ol className="space-y-2.5 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                  <li className="flex items-start gap-2.5">
+                    <span className="tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                      1.
+                    </span>
+                    <span>
+                      Toque no menu{' '}
+                      <span className="inline-flex items-center rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-1 py-0.5 text-zinc-900 dark:text-zinc-100 align-middle">
+                        <MoreVertical className="w-3.5 h-3.5" />
+                      </span>{' '}
+                      no canto superior direito do navegador.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                      2.
+                    </span>
+                    <span>
+                      Toque em{' '}
+                      <strong className="text-zinc-900 dark:text-zinc-100">
+                        Instalar aplicativo
+                      </strong>{' '}
+                      ou{' '}
+                      <strong className="text-zinc-900 dark:text-zinc-100">
+                        Adicionar à tela inicial
+                      </strong>
+                      .
+                    </span>
+                  </li>
+                </ol>
+              </div>
+
+              {!isAndroid && (
+                <div className="border-t border-zinc-200 dark:border-zinc-800/80 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
+                    iPhone / iPad (Safari)
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Toque em <strong className="text-zinc-800 dark:text-zinc-200">Compartilhar</strong>{' '}
+                    e depois em{' '}
+                    <strong className="text-zinc-800 dark:text-zinc-200">
+                      Adicionar à Tela de Início
+                    </strong>
+                    .
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowGuide(false)}
+            className="mt-6 w-full min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            Entendi
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  if (variant === 'mobile-banner') {
+    if (bannerDismissed) {
+      return null;
+    }
+
     return (
       <>
-        <button
-          type="button"
-          onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Instalar app</span>
-          <span className="sm:hidden">Instalar</span>
-        </button>
-
-        {showIOSGuide && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ios-install-title"
-          >
-            <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
-              <div className="flex items-start justify-between gap-4">
-                <h3 id="ios-install-title" className="text-base font-semibold text-zinc-100">
-                  Instalar no iPhone ou iPad
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowIOSGuide(false)}
-                  className="min-h-[40px] min-w-[40px] -mr-2 -mt-2 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 cursor-pointer"
-                  aria-label="Fechar"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <ol className="mt-4 space-y-3 text-sm text-zinc-300 leading-relaxed">
-                <li className="flex items-start gap-2.5">
-                  <span className="tabular-nums font-semibold text-amber-400">1.</span>
-                  <span>
-                    Toque no botão{' '}
-                    <span className="inline-flex items-center gap-1 font-medium text-zinc-100">
-                      Compartilhar <Share className="w-3.5 h-3.5 text-amber-400" />
-                    </span>{' '}
-                    na barra do Safari.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <span className="tabular-nums font-semibold text-amber-400">2.</span>
-                  <span>
-                    Role as opções e toque em{' '}
-                    <strong className="text-zinc-100">Adicionar à Tela de Início</strong>.
-                  </span>
-                </li>
-              </ol>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="mt-6 w-full min-h-[44px] rounded-xl bg-zinc-900 border border-zinc-800 text-sm font-medium text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                Entendi
-              </button>
+        <div className="md:hidden mb-4 rounded-xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/55 px-3 py-2.5 flex items-center justify-between gap-2.5 shadow-sm dark:shadow-none">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                Instalar app no celular
+              </p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                Tela inicial e acesso 100% offline
+              </p>
             </div>
           </div>
-        )}
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleAction()}
+              className="min-h-[36px] px-3 rounded-lg bg-amber-500 text-zinc-950 hover:bg-amber-400 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Instalar
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissBanner}
+              aria-label="Ocultar aviso de instalação"
+              className="min-h-[36px] min-w-[32px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        {renderGuideModal()}
       </>
     );
   }
 
-  return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void handleAction()}
+        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2 sm:px-2.5 py-2 rounded-lg text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-zinc-100 dark:hover:bg-zinc-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        title="Instalar app no celular"
+        aria-label="Instalar app no celular"
+      >
+        <Download className="w-4 h-4 shrink-0" />
+        <span className="hidden sm:inline">Instalar</span>
+      </button>
+      {renderGuideModal()}
+    </>
+  );
 };

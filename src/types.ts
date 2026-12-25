@@ -1,4 +1,5 @@
 export type ScrollSpeed = 'slow' | 'medium' | 'fast';
+export type ThemeMode = 'dark' | 'light';
 
 export interface Song {
   id: string;
@@ -18,6 +19,7 @@ export interface Song {
 export interface UserPreferences {
   fontSize: number;
   scrollSpeed: ScrollSpeed;
+  theme?: ThemeMode;
   seeded?: boolean;
   seedVersion?: number;
 }

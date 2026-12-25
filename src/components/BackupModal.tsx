@@ -102,25 +102,28 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="backup-modal-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+      <div className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="backup-modal-title" className="text-lg font-semibold text-zinc-100">
+            <h2
+              id="backup-modal-title"
+              className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
+            >
               Backup do Repertório
             </h2>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
               Exporte ou restaure suas cifras em arquivo JSON offline.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] min-w-[40px] -mr-2 -mt-2 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] -mr-2 -mt-2 flex items-center justify-center rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer"
             aria-label="Fechar"
           >
             <X className="w-4 h-4" />
@@ -148,9 +151,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-2.5 text-sm font-medium text-zinc-100 hover:bg-zinc-900 transition-colors cursor-pointer"
+            className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 px-4 py-2.5 text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
           >
-            <Upload className="w-4 h-4 text-zinc-400" />
+            <Upload className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
             <span>Restaurar arquivo .json</span>
           </button>
 
@@ -162,7 +165,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 setConfirmClear(true);
                 setPendingSongs(null);
               }}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-2 text-xs font-medium text-red-300 hover:bg-red-500/15 transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/15 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Limpar todas as músicas</span>
@@ -172,7 +175,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
         {confirmClear && (
           <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4">
-            <p className="text-xs sm:text-sm text-red-200">
+            <p className="text-xs sm:text-sm text-red-700 dark:text-red-200">
               Deseja apagar todas as {songs.length} músicas cadastradas? Essa ação não pode ser
               desfeita.
             </p>
@@ -181,7 +184,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => setConfirmClear(false)}
-                className="min-h-[40px] rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                className="min-h-[40px] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -198,10 +201,12 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         )}
 
         {pendingSongs && (
-          <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
-            <p className="text-sm text-zinc-200">
+          <div className="mt-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-4">
+            <p className="text-sm text-zinc-800 dark:text-zinc-200">
               Arquivo válido com{' '}
-              <strong className="text-amber-400 tabular-nums">{pendingSongs.length}</strong>{' '}
+              <strong className="text-amber-600 dark:text-amber-400 tabular-nums">
+                {pendingSongs.length}
+              </strong>{' '}
               {pendingSongs.length === 1 ? 'música' : 'músicas'}. Como deseja restaurar?
             </p>
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -209,7 +214,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={applyMerge}
-                className="min-h-[44px] rounded-lg bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-white transition-colors disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Mesclar com atuais
               </button>
@@ -217,7 +222,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={applyReplace}
-                className="min-h-[44px] rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-300 hover:bg-red-500/20 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Substituir tudo
               </button>
@@ -226,14 +231,14 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         )}
 
         {error && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-300">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{successMsg}</span>
           </div>

@@ -12,13 +12,17 @@ import {
   Trash2,
   WifiOff,
   Music2,
+  Sun,
+  Moon,
 } from 'lucide-react';
-import { Song } from '../types';
+import { Song, ThemeMode } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface HomeViewProps {
   songs: Song[];
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onOpenSong: (songId: string) => void;
   onNewSong: () => void;
   onEditSong: (songId: string) => void;
@@ -32,6 +36,8 @@ interface HomeViewProps {
 
 export const HomeView: React.FC<HomeViewProps> = ({
   songs,
+  theme,
+  onToggleTheme,
   onOpenSong,
   onNewSong,
   onEditSong,
@@ -119,26 +125,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
   }, [songs, search, viewMode, selectedGroup]);
 
-  const groupedByLetter = useMemo(() => {
-    const map = new Map<string, Song[]>();
-    for (const song of filteredSongs) {
-      const firstChar = song.title
-        .trim()
-        .charAt(0)
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toUpperCase();
-      const letter = /[A-Z]/.test(firstChar) ? firstChar : '#';
-      const existing = map.get(letter);
-      if (existing) {
-        existing.push(song);
-      } else {
-        map.set(letter, [song]);
-      }
-    }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
-  }, [filteredSongs]);
-
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
     dragCounterRef.current += 1;
@@ -171,29 +157,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div
-      className="min-h-dvh bg-[#09090b] text-zinc-100 flex flex-col"
+      className="min-h-dvh bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Compact 1-line Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/95 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+      {/* Minimalist 1-line Header */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-900 bg-zinc-50/90 dark:bg-[#09090b]/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <img
               src="/icon.svg"
               alt="Logo Cifras do Louvor"
-              className="w-8 h-8 rounded-lg shrink-0"
+              className="w-7 h-7 rounded-lg shrink-0"
               referrerPolicy="no-referrer"
             />
-            <span className="text-base sm:text-lg font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
+            <span className="text-sm sm:text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
               Cifras do Louvor
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <PWAInstallButton variant="header" />
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              className="inline-flex items-center justify-center min-h-[40px] min-w-[38px] sm:min-w-[40px] rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors shrink-0 cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
 
             <input
               ref={pdfInputRef}
@@ -213,78 +209,81 @@ export const HomeView: React.FC<HomeViewProps> = ({
               type="button"
               onClick={() => pdfInputRef.current?.click()}
               disabled={pdfBusy}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[38px] sm:min-w-[40px] px-1.5 sm:px-2.5 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               title="Importar cifra em PDF"
+              aria-label="Importar cifra em PDF"
             >
-              <FileUp className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="hidden md:inline">{pdfBusy ? 'Lendo PDF...' : 'Importar PDF'}</span>
-              <span className="md:hidden">PDF</span>
+              <FileUp className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline">{pdfBusy ? 'Lendo...' : 'Importar PDF'}</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenBackup}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[38px] sm:min-w-[40px] px-1.5 sm:px-2.5 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Backup e restauração"
+              aria-label="Backup e restauração"
             >
-              <HardDriveDownload className="w-4 h-4 text-zinc-400 shrink-0" />
+              <HardDriveDownload className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">Backup</span>
             </button>
 
             <button
               type="button"
               onClick={onNewSong}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 sm:px-4 py-2 rounded-lg bg-amber-500 text-zinc-950 hover:bg-amber-400 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="ml-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-amber-500 text-zinc-950 hover:bg-amber-400 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Nova música</span>
-              <span className="sm:hidden">Nova</span>
+              <span className="hidden min-[410px]:inline">Nova música</span>
+              <span className="min-[410px]:hidden">Nova</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
-        {/* Search & Filters */}
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 pb-12 sm:py-8">
+        <PWAInstallButton variant="mobile-banner" />
+
+        {/* Search & Clean Filter Strip */}
         <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar música, artista, grupo ou tom..."
-                aria-label="Buscar músicas"
-                className="w-full min-h-[44px] rounded-xl border border-zinc-800 bg-zinc-900/60 pl-10 pr-16 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70 transition-colors"
+                placeholder="Pesquisar música, artista, grupo ou tom..."
+                aria-label="Pesquisar músicas"
+                className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/40 pl-10 pr-12 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-700 focus:bg-white dark:focus:bg-zinc-900/70 transition-colors"
               />
               {search ? (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 cursor-pointer"
-                  aria-label="Limpar busca"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                  aria-label="Limpar pesquisa"
                 >
                   <X className="w-4 h-4" />
                 </button>
               ) : (
-                <kbd className="hidden md:inline-flex items-center justify-center px-2 py-0.5 text-[11px] font-mono text-zinc-500 border border-zinc-800 rounded bg-zinc-950 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                <kbd className="hidden md:inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-mono text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-800 rounded bg-zinc-50 dark:bg-zinc-950 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
                   /
                 </kbd>
               )}
             </div>
 
-            {/* Segmented Toggle: Todas | Favoritas */}
-            <div className="flex items-center p-1 rounded-xl border border-zinc-800 bg-zinc-900/60 shrink-0">
+            {/* Quiet Segmented View Filter */}
+            <div className="flex items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-100/80 dark:bg-zinc-900/40 p-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('all')}
                 className={`flex-1 sm:flex-initial min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                   viewMode === 'all'
-                    ? 'bg-zinc-800 text-zinc-100'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs dark:shadow-none'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
               >
                 Todas ({songs.length})
@@ -294,8 +293,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={() => setViewMode('favorites')}
                 className={`flex-1 sm:flex-initial min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                   viewMode === 'favorites'
-                    ? 'bg-zinc-800 text-amber-400'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-white dark:bg-zinc-800 text-amber-600 dark:text-amber-400 shadow-xs dark:shadow-none'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
               >
                 Favoritas ({favoriteCount})
@@ -303,16 +302,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Dynamic Group Filter Bar */}
+          {/* Minimal Horizontal Group Tabs */}
           {groups.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-zinc-200 dark:border-zinc-900 pb-2">
               <button
                 type="button"
                 onClick={() => setSelectedGroup('ALL')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedGroup === 'ALL'
-                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
-                    : 'bg-zinc-900/50 text-zinc-400 border border-zinc-800/80 hover:text-zinc-200'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-amber-700 dark:text-amber-300'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-900/50'
                 }`}
               >
                 Todos os grupos
@@ -322,10 +321,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={grp}
                   type="button"
                   onClick={() => setSelectedGroup(grp)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedGroup === grp
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
-                      : 'bg-zinc-900/50 text-zinc-400 border border-zinc-800/80 hover:text-zinc-200'
+                      ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-amber-700 dark:text-amber-300'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-900/50'
                   }`}
                 >
                   {grp}
@@ -335,21 +334,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
           )}
         </div>
 
-        {/* Song List */}
-        {groupedByLetter.length === 0 ? (
-          <div className="mt-14 flex flex-col items-center justify-center text-center px-4">
-            <div className="w-12 h-12 rounded-2xl border border-zinc-800 bg-zinc-900/60 flex items-center justify-center text-zinc-500">
-              <Music2 className="w-6 h-6" />
+        {/* Empty State or Alphabetical Song List */}
+        {filteredSongs.length === 0 ? (
+          <div className="py-16 sm:py-20 flex flex-col items-center justify-center text-center px-4">
+            <div className="w-11 h-11 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/40 flex items-center justify-center text-zinc-400 dark:text-zinc-500 shadow-xs dark:shadow-none">
+              <Music2 className="w-5 h-5" />
             </div>
-            <h2 className="mt-4 text-base font-semibold text-zinc-200">
+            <h2 className="mt-4 text-base font-medium text-zinc-800 dark:text-zinc-200">
               {songs.length === 0 ? 'Seu repertório está vazio' : 'Nenhuma música encontrada'}
             </h2>
-            <p className="mt-1.5 max-w-sm text-sm text-zinc-400">
+            <p className="mt-1.5 max-w-sm text-sm text-zinc-500">
               {songs.length === 0
-                ? 'Cadastre sua primeira cifra manualmente, cole do texto ou importe arquivos PDF.'
-                : 'Tente limpar a pesquisa ou trocar o filtro selecionado.'}
+                ? 'Cadastre sua primeira cifra ou importe um arquivo PDF para começar.'
+                : 'Tente limpar a pesquisa ou selecionar outro filtro.'}
             </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               {(search || viewMode !== 'all' || selectedGroup !== 'ALL') && (
                 <button
                   type="button"
@@ -358,7 +357,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setViewMode('all');
                     setSelectedGroup('ALL');
                   }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   Limpar filtros
                 </button>
@@ -368,7 +367,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="button"
                   onClick={() => pdfInputRef.current?.click()}
                   disabled={pdfBusy}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
                 >
                   Importar PDF
                 </button>
@@ -376,49 +375,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={onNewSong}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 text-xs font-semibold text-zinc-950 hover:bg-amber-400 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 text-xs font-semibold text-zinc-950 hover:bg-amber-400 cursor-pointer"
               >
                 Cadastrar música
               </button>
             </div>
           </div>
         ) : (
-          <div className="mt-6 space-y-7">
-            {groupedByLetter.map(([letter, letterSongs]) => (
-              <section key={letter} aria-label={`Letra ${letter}`}>
-                <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1.5 mb-2">
-                  <h2 className="text-xs font-semibold tracking-wider text-zinc-500 font-mono">
-                    {letter}
-                  </h2>
-                  <span className="text-xs text-zinc-600 tabular-nums">
-                    {letterSongs.length}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 divide-y divide-zinc-900 lg:divide-y-0">
-                  {letterSongs.map((song) => {
-                    const subtitleParts = [song.artist, song.group].filter(Boolean);
-                    const menuOpen = openMenuId === song.id;
+          <div className="mt-3 sm:mt-5 grid grid-cols-1 lg:grid-cols-2 lg:gap-x-8">
+            {filteredSongs.map((song) => {
+              const subtitleParts = [song.artist, song.group].filter(Boolean);
+              const menuOpen = openMenuId === song.id;
 
                     return (
                       <div
                         key={song.id}
-                        className="group relative flex items-center justify-between gap-2 py-2.5 lg:py-3 lg:border-b lg:border-zinc-900 hover:bg-zinc-900/40 rounded-lg px-2 -mx-2 transition-colors"
+                        className="group relative flex items-center justify-between gap-1.5 sm:gap-2 min-h-[48px] sm:min-h-[56px] py-1 sm:py-1.5 border-b border-zinc-200/80 dark:border-zinc-900/90 hover:bg-zinc-100/80 dark:hover:bg-zinc-900/35 rounded-lg px-1.5 -mx-1.5 sm:px-2.5 sm:-mx-2.5 transition-colors"
                       >
                         <button
                           type="button"
                           onClick={() => onOpenSong(song.id)}
-                          className="flex-1 min-w-0 text-left py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
+                          className="flex-1 min-w-0 text-left py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
                         >
-                          <div className="text-sm sm:text-[15px] font-medium text-zinc-100 group-hover:text-amber-300 transition-colors truncate">
+                          <div className="text-sm sm:text-[15px] font-medium leading-snug text-zinc-900 dark:text-zinc-100 group-hover:text-amber-600 dark:group-hover:text-amber-300 transition-colors truncate">
                             {song.title}
                           </div>
                           {subtitleParts.length > 0 && (
-                            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-400 truncate">
+                            <div className="flex items-center gap-1 text-[11px] sm:text-xs leading-tight text-zinc-500 truncate">
                               {subtitleParts.map((part, i) => (
                                 <React.Fragment key={i}>
                                   {i > 0 && (
-                                    <span aria-hidden="true" className="text-zinc-600">
+                                    <span
+                                      aria-hidden="true"
+                                      className="text-zinc-300 dark:text-zinc-700"
+                                    >
                                       ·
                                     </span>
                                   )}
@@ -429,9 +419,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           )}
                         </button>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           <span
-                            className="font-mono text-xs sm:text-sm font-semibold text-amber-400 tabular-nums px-2 text-right whitespace-nowrap"
+                            className="font-mono text-xs sm:text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums px-1 sm:px-2 text-right whitespace-nowrap"
                             title={
                               song.capo && song.capo > 0
                                 ? `Tom: ${song.originalKey} · Capo ${song.capo}ª casa`
@@ -440,7 +430,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           >
                             {song.originalKey}
                             {song.capo && song.capo > 0 ? (
-                              <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                              <span className="text-[11px] font-normal text-zinc-400 dark:text-zinc-500 ml-1">
                                 · C{song.capo}
                               </span>
                             ) : null}
@@ -455,10 +445,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             aria-label={
                               song.isFavorite ? 'Remover das favoritas' : 'Marcar como favorita'
                             }
-                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                            className={`min-h-[38px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                               song.isFavorite
-                                ? 'text-amber-400 hover:bg-zinc-800/80'
-                                : 'text-zinc-600 hover:text-zinc-300 hover:bg-zinc-800/60'
+                                ? 'text-amber-500 dark:text-amber-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70'
+                                : 'text-zinc-400 sm:text-zinc-300 dark:text-zinc-500 dark:sm:text-zinc-700 group-hover:text-zinc-600 dark:group-hover:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/50'
                             }`}
                           >
                             <Star
@@ -476,7 +466,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               }}
                               aria-label={`Opções para ${song.title}`}
                               aria-expanded={menuOpen}
-                              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors cursor-pointer"
+                              className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-lg text-zinc-400 sm:text-zinc-400 dark:text-zinc-500 dark:sm:text-zinc-600 group-hover:text-zinc-700 dark:group-hover:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </button>
@@ -484,7 +474,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             {menuOpen && (
                               <div
                                 onClick={(e) => e.stopPropagation()}
-                                className="absolute right-0 top-full mt-1 z-40 w-44 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
+                                className="absolute right-0 top-full mt-1 z-40 w-44 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl"
                               >
                                 <button
                                   type="button"
@@ -492,9 +482,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     setOpenMenuId(null);
                                     onEditSong(song.id);
                                   }}
-                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer"
+                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer"
                                 >
-                                  <Pencil className="w-3.5 h-3.5 text-zinc-400" />
+                                  <Pencil className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                                   <span>Editar</span>
                                 </button>
                                 <button
@@ -503,9 +493,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     setOpenMenuId(null);
                                     onDuplicateSong(song.id);
                                   }}
-                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-zinc-900 cursor-pointer"
+                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer"
                                 >
-                                  <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                                  <Copy className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                                   <span>Duplicar</span>
                                 </button>
                                 <button
@@ -514,7 +504,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     setOpenMenuId(null);
                                     setConfirmDeleteSong(song);
                                   }}
-                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-500/10 cursor-pointer"
+                                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>Excluir</span>
@@ -524,18 +514,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </div>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+                );
+              })}
           </div>
         )}
       </main>
 
       {/* Discreet Offline Indicator only when disconnected */}
       {!isOnline && (
-        <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/95 px-3 py-1.5 text-xs text-amber-300 shadow-lg">
+        <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 shadow-lg">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>Modo offline ativo</span>
         </div>
@@ -543,13 +530,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Drag & Drop PDF Overlay */}
       {isDraggingPdf && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6 pointer-events-none">
-          <div className="w-full max-w-md rounded-2xl border-2 border-dashed border-amber-400 bg-zinc-950/90 p-8 text-center">
-            <FileUp className="w-10 h-10 text-amber-400 mx-auto" />
-            <h3 className="mt-3 text-lg font-semibold text-zinc-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-6 pointer-events-none">
+          <div className="w-full max-w-md rounded-2xl border-2 border-dashed border-amber-400 bg-white/95 dark:bg-zinc-950/90 p-8 text-center">
+            <FileUp className="w-10 h-10 text-amber-500 dark:text-amber-400 mx-auto" />
+            <h3 className="mt-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               Solte o PDF da cifra aqui
             </h3>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
               A importação acontece 100% offline direto no seu aparelho.
             </p>
           </div>
@@ -559,25 +546,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Delete Confirmation Modal (no window.confirm) */}
       {confirmDeleteSong && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-modal-title"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
-            <h3 id="delete-modal-title" className="text-base font-semibold text-zinc-100">
+          <div className="w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-2xl">
+            <h3
+              id="delete-modal-title"
+              className="text-base font-semibold text-zinc-900 dark:text-zinc-100"
+            >
               Excluir música?
             </h3>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
               Tem certeza que deseja excluir{' '}
-              <strong className="text-zinc-200">{confirmDeleteSong.title}</strong>? Essa ação não pode
-              ser desfeita.
+              <strong className="text-zinc-900 dark:text-zinc-200">
+                {confirmDeleteSong.title}
+              </strong>
+              ? Essa ação não pode ser desfeita.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setConfirmDeleteSong(null)}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-medium text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>

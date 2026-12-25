@@ -11,6 +11,7 @@ const CLEAN_SEED_VERSION = 3;
 export const DEFAULT_PREFERENCES: UserPreferences = {
   fontSize: 16,
   scrollSpeed: 'medium',
+  theme: 'dark',
   seeded: true,
   seedVersion: CLEAN_SEED_VERSION,
 };

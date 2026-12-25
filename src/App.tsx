@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { ScrollSpeed, Song, UserPreferences } from './types';
+import { ScrollSpeed, Song, ThemeMode, UserPreferences } from './types';
 import {
   DEFAULT_PREFERENCES,
   deleteSongById,
@@ -113,6 +113,26 @@ export default function App() {
     const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  const activeTheme: ThemeMode = prefs.theme ?? 'dark';
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (activeTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', activeTheme === 'dark' ? '#09090b' : '#fafafa');
+    }
+    try {
+      localStorage.setItem('cifras-theme', activeTheme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activeTheme]);
 
   const reportCloudError = useCallback((err: unknown) => {
     const raw = err instanceof Error ? err.message : String(err);
@@ -374,6 +394,12 @@ export default function App() {
     await savePreferences({ scrollSpeed: next });
   }, []);
 
+  const handleToggleTheme = useCallback(async () => {
+    const next: ThemeMode = (prefs.theme ?? 'dark') === 'dark' ? 'light' : 'dark';
+    setPrefs((prev) => ({ ...prev, theme: next }));
+    await savePreferences({ theme: next });
+  }, [prefs.theme]);
+
   const handleRestoreMerge = useCallback(
     async (imported: Song[]) => {
       const mergedMap = new Map<string, Song>();
@@ -469,7 +495,7 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-[#09090b] text-zinc-400 flex items-center justify-center text-sm">
+      <div className="min-h-dvh bg-zinc-50 dark:bg-[#09090b] text-zinc-500 dark:text-zinc-400 flex items-center justify-center text-sm">
         Carregando repertório...
       </div>
     );
@@ -485,8 +511,10 @@ export default function App() {
       {screen.type === 'stage' && activeSong ? (
         <StageView
           song={activeSong}
+          theme={activeTheme}
           fontSize={prefs.fontSize}
           scrollSpeed={prefs.scrollSpeed}
+          onToggleTheme={handleToggleTheme}
           onChangeFontSize={handleChangeFontSize}
           onChangeScrollSpeed={handleChangeScrollSpeed}
           onToggleFavorite={() => handleToggleFavorite(activeSong.id)}
@@ -514,6 +542,8 @@ export default function App() {
       ) : (
         <HomeView
           songs={songs}
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
           onOpenSong={(songId) => setScreen({ type: 'stage', songId })}
           onNewSong={() => setScreen({ type: 'editor', formKey: Date.now() })}
           onEditSong={(songId) => setScreen({ type: 'editor', songId })}
@@ -539,22 +569,22 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed top-4 right-4 z-50 max-w-sm rounded-xl border px-4 py-3 shadow-2xl flex items-start gap-2.5 text-xs sm:text-sm ${
+          className={`fixed top-4 right-4 left-4 sm:left-auto z-50 sm:max-w-sm rounded-xl border px-4 py-3 shadow-2xl flex items-start gap-2.5 text-xs sm:text-sm ${
             toast.kind === 'error'
-              ? 'border-red-500/40 bg-zinc-950 text-red-200'
-              : 'border-emerald-500/40 bg-zinc-950 text-emerald-200'
+              ? 'border-red-500/40 bg-white dark:bg-zinc-950 text-red-700 dark:text-red-200'
+              : 'border-emerald-500/40 bg-white dark:bg-zinc-950 text-emerald-700 dark:text-emerald-200'
           }`}
         >
           {toast.kind === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0 mt-0.5" />
           )}
           <span className="flex-1 leading-snug">{toast.text}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="text-zinc-500 hover:text-zinc-200 -mr-1 cursor-pointer"
+            className="text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 -mr-1 cursor-pointer"
             aria-label="Fechar aviso"
           >
             <X className="w-4 h-4" />
