@@ -16,10 +16,21 @@ export interface Song {
   updatedAt: number;
 }
 
+export interface SavedSetlist {
+  id: string;
+  name: string;
+  songIds: string[];
+  dateLabel: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface UserPreferences {
   fontSize: number;
   scrollSpeed: ScrollSpeed;
   theme?: ThemeMode;
+  setlistIds?: string[];
+  savedSetlists?: SavedSetlist[];
   seeded?: boolean;
   seedVersion?: number;
 }

@@ -85,6 +85,81 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Setlist": {
+      "title": "Setlist",
+      "description": "Ordem compartilhada das músicas do culto do dia.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador fixo da lista do culto atual ('current').",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "songIds": {
+          "type": "array",
+          "description": "IDs das músicas em ordem de execução no culto.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Rótulo opcional de data do culto.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data da última atualização no servidor."
+        }
+      },
+      "required": ["id", "songIds", "dateLabel", "updatedAt"]
+    },
+    "SavedSetlist": {
+      "title": "SavedSetlist",
+      "description": "Ordem de culto salva com nome para reutilização futura.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador único da ordem salva.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nome dado à ordem do culto (ex.: Culto de Domingo).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "songIds": {
+          "type": "array",
+          "description": "IDs das músicas em ordem de execução.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Rótulo de data em que a ordem foi salva.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data de criação no servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data da última atualização no servidor."
+        }
+      },
+      "required": ["id", "name", "songIds", "dateLabel", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -93,6 +168,18 @@
         "$ref": "#/entities/Song"
       },
       "description": "Coleção aberta de cifras compartilhadas do ministério de louvor (sem login obrigatório)."
+    },
+    "/setlists/{setlistId}": {
+      "schema": {
+        "$ref": "#/entities/Setlist"
+      },
+      "description": "Ordem compartilhada das músicas do culto do dia (documento 'current')."
+    },
+    "/savedSetlists/{setlistId}": {
+      "schema": {
+        "$ref": "#/entities/SavedSetlist"
+      },
+      "description": "Ordens de culto salvas e nomeadas para reutilização pelo ministério."
     }
   }
 }

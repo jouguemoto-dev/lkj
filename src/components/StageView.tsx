@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPaste,
   ExternalLink,
   Maximize2,
@@ -22,12 +24,24 @@ import { transposeChordSheet, transposeKeyName } from '../utils/chords';
 import { buildCifraClubSearchUrl, hasOnlyChordProgressions } from '../utils/links';
 import { ChordSheetRenderer } from './ChordSheetRenderer';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useWakeLock } from '../hooks/useWakeLock';
+
+interface QueueInfo {
+  index: number;
+  total: number;
+  prevTitle?: string;
+  nextTitle?: string;
+  isSetlist?: boolean;
+}
 
 interface StageViewProps {
   song: Song;
   theme: ThemeMode;
   fontSize: number;
   scrollSpeed: ScrollSpeed;
+  queueInfo?: QueueInfo;
+  onPrevSong?: () => void;
+  onNextSong?: () => void;
   onToggleTheme: () => void;
   onChangeFontSize: (next: number) => void;
   onChangeScrollSpeed: (next: ScrollSpeed) => void;
@@ -59,6 +73,9 @@ export const StageView: React.FC<StageViewProps> = ({
   theme,
   fontSize,
   scrollSpeed,
+  queueInfo,
+  onPrevSong,
+  onNextSong,
   onToggleTheme,
   onChangeFontSize,
   onChangeScrollSpeed,
@@ -67,8 +84,14 @@ export const StageView: React.FC<StageViewProps> = ({
   onBack,
   onEdit,
 }) => {
+  // Keep phone/tablet screen awake automatically while viewing a chord sheet
+  useWakeLock(true);
+
   const isOnline = useOnlineStatus();
   const savedCapo = song.capo ?? 0;
+  const hasQueue = Boolean(queueInfo && queueInfo.total > 1);
+  const canGoPrev = Boolean(hasQueue && onPrevSong && queueInfo && queueInfo.index > 0);
+  const canGoNext = Boolean(hasQueue && onNextSong && queueInfo && queueInfo.index < queueInfo.total - 1);
 
   const [semitones, setSemitones] = useState(0);
   const [capo, setCapo] = useState(savedCapo);
@@ -231,6 +254,20 @@ export const StageView: React.FC<StageViewProps> = ({
     pendingScrollTopRef.current = window.scrollY;
     setShowControls(false);
     setShowCapoPicker(false);
+
+    // On installed PWAs and mobile touch browsers, avoid native requestFullscreen()
+    // so Android Chrome does not show its system "drag down to exit fullscreen" toast over the lyrics.
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+    if (isStandalone || isCoarsePointer) {
+      setIsFullscreen(true);
+      return;
+    }
+
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
@@ -339,6 +376,12 @@ export const StageView: React.FC<StageViewProps> = ({
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         setShowControls((prev) => !prev);
+      } else if ((e.key === '[' || (e.altKey && e.key === 'ArrowLeft')) && canGoPrev && onPrevSong) {
+        e.preventDefault();
+        onPrevSong();
+      } else if ((e.key === ']' || (e.altKey && e.key === 'ArrowRight')) && canGoNext && onNextSong) {
+        e.preventDefault();
+        onNextSong();
       } else if (e.key === 'Escape') {
         e.preventDefault();
         if (showCapoPicker) {
@@ -355,7 +398,19 @@ export const StageView: React.FC<StageViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [adjustTranspose, exitFullscreen, isFullscreen, onBack, resetAll, showCapoPicker, showControls]);
+  }, [
+    adjustTranspose,
+    canGoNext,
+    canGoPrev,
+    exitFullscreen,
+    isFullscreen,
+    onBack,
+    onNextSong,
+    onPrevSong,
+    resetAll,
+    showCapoPicker,
+    showControls,
+  ]);
 
   const semitoneLabel = semitones > 0 ? `+${semitones}` : `${semitones}`;
 
@@ -648,12 +703,39 @@ export const StageView: React.FC<StageViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             {!isOnline && (
               <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400/80 px-1.5">
                 <WifiOff className="w-3 h-3" />
                 <span className="hidden sm:inline">Offline</span>
               </span>
+            )}
+            {hasQueue && queueInfo && (
+              <div className="flex items-center gap-0.5 mr-0.5">
+                <button
+                  type="button"
+                  disabled={!canGoPrev}
+                  onClick={onPrevSong}
+                  aria-label="Música anterior"
+                  title={queueInfo.prevTitle ? `Anterior: ${queueInfo.prevTitle} ([)` : 'Música anterior'}
+                  className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums px-0.5">
+                  {queueInfo.index + 1}/{queueInfo.total}
+                </span>
+                <button
+                  type="button"
+                  disabled={!canGoNext}
+                  onClick={onNextSong}
+                  aria-label="Próxima música"
+                  title={queueInfo.nextTitle ? `Próxima: ${queueInfo.nextTitle} (])` : 'Próxima música'}
+                  className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
             <button
               type="button"
@@ -869,6 +951,33 @@ export const StageView: React.FC<StageViewProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
+            {hasQueue && queueInfo && (
+              <div className="flex items-center gap-0 mr-0.5 sm:mr-1">
+                <button
+                  type="button"
+                  disabled={!canGoPrev}
+                  onClick={onPrevSong}
+                  aria-label="Música anterior"
+                  title={queueInfo.prevTitle ? `Anterior: ${queueInfo.prevTitle} ([)` : 'Música anterior'}
+                  className="min-h-[38px] min-w-[30px] sm:min-h-[40px] sm:min-w-[34px] flex items-center justify-center rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="hidden sm:inline font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums px-0.5">
+                  {queueInfo.index + 1}/{queueInfo.total}
+                </span>
+                <button
+                  type="button"
+                  disabled={!canGoNext}
+                  onClick={onNextSong}
+                  aria-label="Próxima música"
+                  title={queueInfo.nextTitle ? `Próxima: ${queueInfo.nextTitle} (])` : 'Próxima música'}
+                  className="min-h-[38px] min-w-[30px] sm:min-h-[40px] sm:min-w-[34px] flex items-center justify-center rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => void onToggleFavorite()}

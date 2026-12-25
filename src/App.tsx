@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { ScrollSpeed, Song, ThemeMode, UserPreferences } from './types';
+import { SavedSetlist, ScrollSpeed, Song, ThemeMode, UserPreferences } from './types';
 import {
   DEFAULT_PREFERENCES,
   deleteSongById,
@@ -18,6 +18,13 @@ import {
   saveSongToFirestore,
   subscribeSongs,
 } from './utils/firestoreSongs';
+import {
+  deleteSavedSetlistFromFirestore,
+  saveCurrentSetlistToFirestore,
+  saveNamedSetlistToFirestore,
+  subscribeCurrentSetlist,
+  subscribeSavedSetlists,
+} from './utils/firestoreSetlist';
 import { importPdfChordSheet } from './utils/pdfImporter';
 import { hasOnlyChordProgressions } from './utils/links';
 import { HomeView } from './components/HomeView';
@@ -43,14 +50,21 @@ export default function App() {
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [setlistIds, setSetlistIds] = useState<string[]>([]);
+  const [savedSetlists, setSavedSetlists] = useState<SavedSetlist[]>([]);
+  const [activeQueueIds, setActiveQueueIds] = useState<string[]>([]);
+  const [isSetlistQueue, setIsSetlistQueue] = useState(false);
 
   const cloudIdsRef = useRef<Set<string>>(new Set());
+  const savedSetlistCloudIdsRef = useRef<Set<string>>(new Set());
   const initialLocalSongsRef = useRef<Song[]>([]);
   const hasMigratedLocalRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     let unsubscribeFirestore: (() => void) | null = null;
+    let unsubscribeSetlist: (() => void) | null = null;
+    let unsubscribeSavedSetlists: (() => void) | null = null;
 
     initializeDatabase()
       .then(({ songs: loadedSongs, preferences }) => {
@@ -58,7 +72,32 @@ export default function App() {
         initialLocalSongsRef.current = loadedSongs;
         setSongs(loadedSongs);
         setPrefs(preferences);
+        setSetlistIds(preferences.setlistIds ?? []);
+        setSavedSetlists(preferences.savedSetlists ?? []);
         setIsLoading(false);
+
+        unsubscribeSetlist = subscribeCurrentSetlist(
+          (cloudSetlistIds) => {
+            if (!active) return;
+            setSetlistIds(cloudSetlistIds);
+            void savePreferences({ setlistIds: cloudSetlistIds }).catch(() => {});
+          },
+          () => {
+            // Keep local cached setlist silently if cloud read fails
+          }
+        );
+
+        unsubscribeSavedSetlists = subscribeSavedSetlists(
+          (cloudSaved, cloudIds) => {
+            if (!active) return;
+            savedSetlistCloudIdsRef.current = cloudIds;
+            setSavedSetlists(cloudSaved);
+            void savePreferences({ savedSetlists: cloudSaved }).catch(() => {});
+          },
+          () => {
+            // Keep local cached saved setlists silently if cloud read fails
+          }
+        );
 
         unsubscribeFirestore = subscribeSongs(
           (cloudSongs, cloudIds) => {
@@ -105,6 +144,8 @@ export default function App() {
     return () => {
       active = false;
       if (unsubscribeFirestore) unsubscribeFirestore();
+      if (unsubscribeSetlist) unsubscribeSetlist();
+      if (unsubscribeSavedSetlists) unsubscribeSavedSetlists();
     };
   }, []);
 
@@ -171,10 +212,136 @@ export default function App() {
     [songs, reportCloudError]
   );
 
+  const persistSetlist = useCallback(
+    async (nextIds: string[]) => {
+      setSetlistIds(nextIds);
+      await savePreferences({ setlistIds: nextIds });
+      try {
+        await saveCurrentSetlistToFirestore(nextIds);
+      } catch (err) {
+        reportCloudError(err);
+      }
+    },
+    [reportCloudError]
+  );
+
+  const handleToggleSetlist = useCallback(
+    async (songId: string) => {
+      const exists = setlistIds.includes(songId);
+      const next = exists ? setlistIds.filter((id) => id !== songId) : [...setlistIds, songId];
+      await persistSetlist(next);
+      setToast({
+        kind: 'success',
+        text: exists ? 'Removida do culto de hoje.' : 'Adicionada ao culto de hoje.',
+      });
+    },
+    [setlistIds, persistSetlist]
+  );
+
+  const handleMoveSetlist = useCallback(
+    async (songId: string, direction: 'up' | 'down') => {
+      const idx = setlistIds.indexOf(songId);
+      if (idx === -1) return;
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= setlistIds.length) return;
+      const next = [...setlistIds];
+      const temp = next[idx];
+      next[idx] = next[swapIdx];
+      next[swapIdx] = temp;
+      await persistSetlist(next);
+    },
+    [setlistIds, persistSetlist]
+  );
+
+  const handleClearSetlist = useCallback(async () => {
+    await persistSetlist([]);
+    setToast({ kind: 'success', text: 'Nova ordem do culto pronta.' });
+  }, [persistSetlist]);
+
+  const handleSaveCurrentSetlist = useCallback(
+    async (rawName: string, createNewAfter: boolean) => {
+      const name = rawName.trim().slice(0, 80);
+      const validIds = setlistIds.filter((id) => songs.some((s) => s.id === id));
+      if (!name || validIds.length === 0) return;
+
+      const now = Date.now();
+      const dateLabel = new Date().toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+      });
+      const record: SavedSetlist = {
+        id: crypto.randomUUID(),
+        name,
+        songIds: validIds,
+        dateLabel,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const nextSaved = [record, ...savedSetlists];
+      setSavedSetlists(nextSaved);
+      await savePreferences({ savedSetlists: nextSaved });
+
+      try {
+        await saveNamedSetlistToFirestore(record, savedSetlistCloudIdsRef.current.has(record.id));
+      } catch (err) {
+        reportCloudError(err);
+      }
+
+      if (createNewAfter) {
+        await persistSetlist([]);
+        setToast({
+          kind: 'success',
+          text: `"${name}" salva e nova ordem iniciada.`,
+        });
+      } else {
+        setToast({
+          kind: 'success',
+          text: `Ordem "${name}" salva.`,
+        });
+      }
+    },
+    [setlistIds, songs, savedSetlists, reportCloudError, persistSetlist]
+  );
+
+  const handleLoadSavedSetlist = useCallback(
+    async (saved: SavedSetlist) => {
+      const validIds = saved.songIds.filter((id) => songs.some((s) => s.id === id));
+      await persistSetlist(validIds);
+      setToast({
+        kind: 'success',
+        text:
+          validIds.length === 0
+            ? `As músicas de "${saved.name}" não estão mais no repertório.`
+            : `Ordem "${saved.name}" carregada.`,
+      });
+    },
+    [songs, persistSetlist]
+  );
+
+  const handleDeleteSavedSetlist = useCallback(
+    async (setlistId: string) => {
+      const nextSaved = savedSetlists.filter((item) => item.id !== setlistId);
+      setSavedSetlists(nextSaved);
+      await savePreferences({ savedSetlists: nextSaved });
+      setToast({ kind: 'success', text: 'Ordem salva excluída.' });
+      try {
+        await deleteSavedSetlistFromFirestore(setlistId);
+      } catch (err) {
+        reportCloudError(err);
+      }
+    },
+    [savedSetlists, reportCloudError]
+  );
+
   const handleDeleteSong = useCallback(
     async (songId: string) => {
       await deleteSongById(songId);
       setSongs((prev) => prev.filter((s) => s.id !== songId));
+      if (setlistIds.includes(songId)) {
+        const nextSetlist = setlistIds.filter((id) => id !== songId);
+        void persistSetlist(nextSetlist);
+      }
       setToast({ kind: 'success', text: 'Música excluída.' });
       try {
         await deleteSongFromFirestore(songId);
@@ -182,7 +349,7 @@ export default function App() {
         reportCloudError(err);
       }
     },
-    [reportCloudError]
+    [reportCloudError, setlistIds, persistSetlist]
   );
 
   const handleDuplicateSong = useCallback(
@@ -457,12 +624,13 @@ export default function App() {
   const handleClearAllSongs = useCallback(async () => {
     await replaceAllSongs([]);
     setSongs([]);
+    await persistSetlist([]);
     try {
       await replaceAllSongsInFirestore([], cloudIdsRef.current);
     } catch (err) {
       reportCloudError(err);
     }
-  }, [reportCloudError]);
+  }, [reportCloudError, persistSetlist]);
 
   const handleSaveKeyAndCapo = useCallback(
     async (songId: string, nextOriginalKey: string, nextContent: string, nextCapo: number) => {
@@ -506,6 +674,25 @@ export default function App() {
       ? songs.find((s) => s.id === screen.songId)
       : undefined;
 
+  const validQueueIds = activeQueueIds.filter((id) => songs.some((s) => s.id === id));
+  const currentQueueIndex =
+    screen.type === 'stage' && activeSong ? validQueueIds.indexOf(activeSong.id) : -1;
+  const prevSongId = currentQueueIndex > 0 ? validQueueIds[currentQueueIndex - 1] : undefined;
+  const nextSongId =
+    currentQueueIndex >= 0 && currentQueueIndex < validQueueIds.length - 1
+      ? validQueueIds[currentQueueIndex + 1]
+      : undefined;
+  const stageQueueInfo =
+    currentQueueIndex >= 0 && validQueueIds.length > 1
+      ? {
+          index: currentQueueIndex,
+          total: validQueueIds.length,
+          prevTitle: prevSongId ? songs.find((s) => s.id === prevSongId)?.title : undefined,
+          nextTitle: nextSongId ? songs.find((s) => s.id === nextSongId)?.title : undefined,
+          isSetlist: isSetlistQueue,
+        }
+      : undefined;
+
   return (
     <>
       {screen.type === 'stage' && activeSong ? (
@@ -514,6 +701,13 @@ export default function App() {
           theme={activeTheme}
           fontSize={prefs.fontSize}
           scrollSpeed={prefs.scrollSpeed}
+          queueInfo={stageQueueInfo}
+          onPrevSong={
+            prevSongId ? () => setScreen({ type: 'stage', songId: prevSongId }) : undefined
+          }
+          onNextSong={
+            nextSongId ? () => setScreen({ type: 'stage', songId: nextSongId }) : undefined
+          }
           onToggleTheme={handleToggleTheme}
           onChangeFontSize={handleChangeFontSize}
           onChangeScrollSpeed={handleChangeScrollSpeed}
@@ -542,14 +736,26 @@ export default function App() {
       ) : (
         <HomeView
           songs={songs}
+          setlistIds={setlistIds}
+          savedSetlists={savedSetlists}
           theme={activeTheme}
           onToggleTheme={handleToggleTheme}
-          onOpenSong={(songId) => setScreen({ type: 'stage', songId })}
+          onOpenSong={(songId, queueIds, fromSetlist = false) => {
+            setActiveQueueIds(queueIds);
+            setIsSetlistQueue(fromSetlist);
+            setScreen({ type: 'stage', songId });
+          }}
           onNewSong={() => setScreen({ type: 'editor', formKey: Date.now() })}
           onEditSong={(songId) => setScreen({ type: 'editor', songId })}
           onDuplicateSong={handleDuplicateSong}
           onDeleteSong={handleDeleteSong}
           onToggleFavorite={handleToggleFavorite}
+          onToggleSetlist={handleToggleSetlist}
+          onMoveSetlist={handleMoveSetlist}
+          onClearSetlist={handleClearSetlist}
+          onSaveCurrentSetlist={handleSaveCurrentSetlist}
+          onLoadSavedSetlist={handleLoadSavedSetlist}
+          onDeleteSavedSetlist={handleDeleteSavedSetlist}
           onImportPdfFiles={handleImportPdfFiles}
           onOpenBackup={() => setShowBackupModal(true)}
           pdfBusy={pdfBusy}

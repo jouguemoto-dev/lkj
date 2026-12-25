@@ -67,6 +67,64 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    function isValidSetlist(data, setlistId) {
+      return setlistId == 'current'
+        && data.keys().hasAll(['id', 'songIds', 'dateLabel', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'songIds', 'dateLabel', 'updatedAt'])
+        && data.id is string && data.id == setlistId
+        && data.songIds is list && data.songIds.size() <= 100
+        && (data.songIds.size() == 0 || data.songIds[0] is string)
+        && data.dateLabel is string && data.dateLabel.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedSetlist(data, setlistId) {
+      return data.keys().hasAll(['id', 'name', 'songIds', 'dateLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'songIds', 'dateLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == setlistId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.songIds is list && data.songIds.size() >= 1 && data.songIds.size() <= 100
+        && data.songIds[0] is string
+        && data.dateLabel is string && data.dateLabel.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Shared worship setlist for the day's service
+    match /setlists/{setlistId} {
+      allow get: if setlistId == 'current';
+      allow list, delete: if false;
+      allow create: if isValidSetlist(incoming(), setlistId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSetlist(incoming(), setlistId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['songIds', 'dateLabel', 'updatedAt']);
+    }
+
+    // Named worship setlists saved for reuse (open team access, login-free as requested)
+    match /savedSetlists/{setlistId} {
+      allow list: if true;
+      allow get: if isValidId(setlistId);
+      allow create: if isValidId(setlistId)
+        && isValidSavedSetlist(incoming(), setlistId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(setlistId)
+        && isValidSavedSetlist(incoming(), setlistId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'songIds',
+          'dateLabel',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(setlistId);
+    }
+
     // Open worship repertoire collection (login-free as explicitly requested)
     match /songs/{songId} {
       allow list: if true;
